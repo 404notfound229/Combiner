@@ -1,0 +1,189 @@
+--[[
+    VOID Movement & FPS Module
+    Load via: loadstring(game:HttpGet("https://raw.githubusercontent.com/404notfound229/Combiner/refs/heads/main/TPFPS))()
+]]
+
+local Module = {}
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+-- Settings
+Module.Settings = {
+    -- FPS
+    FPSUnlocked = false,
+    TargetFPS = 999,
+    OptimizationEnabled = false,
+    
+    -- TPWalk
+    TPWalkEnabled = false,
+    TPWalkSpeed = 3,
+}
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- FPS UNLOCKER
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+function Module:UnlockFPS(targetFPS)
+    local fps = targetFPS or self.Settings.TargetFPS
+    
+    if setfpscap then
+        setfpscap(fps)
+        self.Settings.FPSUnlocked = true
+        return true
+    elseif set_fps_cap then
+        set_fps_cap(fps)
+        self.Settings.FPSUnlocked = true
+        return true
+    elseif setrenderproperty then
+        pcall(function()
+            setrenderproperty("MaxFrameRate", fps)
+        end)
+        self.Settings.FPSUnlocked = true
+        return true
+    elseif syn and syn.set_fps_cap then
+        syn.set_fps_cap(fps)
+        self.Settings.FPSUnlocked = true
+        return true
+    elseif fluxus and fluxus.set_fps_cap then
+        fluxus.set_fps_cap(fps)
+        self.Settings.FPSUnlocked = true
+        return true
+    end
+    
+    return false
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- OPTIMIZATION
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+function Module:ApplyOptimizations(enabled)
+    self.Settings.OptimizationEnabled = enabled
+    
+    if enabled then
+        pcall(function()
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        end)
+        
+        pcall(function()
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 100000
+            Lighting.Brightness = 1
+        end)
+        
+        pcall(function()
+            for _, v in pairs(Workspace:GetDescendants()) do
+                if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke") or v:IsA("Fire") or v:IsA("Sparkles") then
+                    v.Enabled = false
+                end
+            end
+        end)
+        
+        pcall(function()
+            for _, v in pairs(Lighting:GetChildren()) do
+                if v:IsA("BlurEffect") or v:IsA("BloomEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") or v:IsA("DepthOfFieldEffect") then
+                    v.Enabled = false
+                end
+            end
+        end)
+        
+        pcall(function()
+            settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
+        end)
+        
+        pcall(function()
+            for _, plr in pairs(Players:GetPlayers()) do
+                if plr.Character and plr ~= player then
+                    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                    if hum then
+                        hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+                    end
+                end
+            end
+        end)
+    else
+        pcall(function()
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+            Lighting.GlobalShadows = true
+        end)
+    end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- TPWALK (UNDETECTED)
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+function Module:TPWalk()
+    local character = player.Character
+    if not character then return end
+    
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    
+    if not humanoid or not rootPart then return end
+    if humanoid.Health <= 0 then return end
+    
+    if humanoid.MoveDirection.Magnitude > 0 then
+        -- Properly scaled: Speed 3 = 0.3 studs (small & undetected)
+        local scaledSpeed = self.Settings.TPWalkSpeed * 0.1
+        local moveDirection = humanoid.MoveDirection
+        local newPosition = rootPart.CFrame + (moveDirection * scaledSpeed)
+        rootPart.CFrame = newPosition
+    end
+end
+
+function Module:SetTPWalk(enabled)
+    self.Settings.TPWalkEnabled = enabled
+end
+
+function Module:SetTPWalkSpeed(speed)
+    self.Settings.TPWalkSpeed = speed
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- MAIN LOOP
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+local connection = nil
+
+function Module:Init()
+    -- Auto unlock FPS
+    task.spawn(function()
+        task.wait(0.5)
+        if self:UnlockFPS(999) then
+            print("[MovementFPS] FPS Unlocked to 999!")
+        else
+            warn("[MovementFPS] Could not unlock FPS")
+        end
+    end)
+    
+    -- Start update loop
+    if connection then connection:Disconnect() end
+    
+    connection = RunService.Heartbeat:Connect(function(dt)
+        if self.Settings.TPWalkEnabled then
+            self:TPWalk()
+        end
+    end)
+    
+    print("[MovementFPS] Module Initialized!")
+    return self
+end
+
+function Module:Destroy()
+    if connection then
+        connection:Disconnect()
+        connection = nil
+    end
+    self.Settings.TPWalkEnabled = false
+    self.Settings.OptimizationEnabled = false
+    print("[MovementFPS] Module Destroyed")
+end
+
+return Module:Init()
